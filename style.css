@@ -39,3 +39,34 @@ img{max-height:340px;max-width:100%;object-fit:contain}
 [role=status]{background:#e5eddf;padding:14px;color:#28401d}
 footer{margin:65px auto 24px;border-top:1px solid var(--line);padding:24px 0;color:#67645c}
 @media(max-width:720px){header,.row{flex-direction:column;gap:14px}.row{align-items:stretch}nav{gap:15px;font-size:13px}section div{max-width:100%}section:after{opacity:.25}article{padding:19px}nav button{padding:9px}h1{font-size:38px}}
+nav{flex-wrap:wrap;justify-content:center}
+.split{display:grid;grid-template-columns:1fr 1fr;width:100%;min-height:100vh;min-height:100svh}
+.silk,.access{display:grid;place-items:center}
+.silk{position:relative;background:radial-gradient(ellipse at 20% 10%,#33291e,transparent 53%),linear-gradient(140deg,#161513,#0c0b09 58%,#30251a);color:#ead4ac}
+.silk svg{position:absolute;width:100%;height:100%;opacity:.72}
+.mark{z-index:1;text-align:center;letter-spacing:.24em;text-transform:uppercase;font-size:clamp(9px,.85vw,16px)}
+.mark span{display:block;font:normal 9vw/1.25 Georgia,serif;letter-spacing:.1em;padding-left:.1em;color:#fffaf0}
+.panel{width:min(400px,80%);padding:60px 0}
+.panel h1{font-size:clamp(48px,5vw,72px);margin:18px 0 10px}
+.panel p{font-size:16px;line-height:1.65}
+.panel form{margin:34px 0 22px}
+.panel label{margin:20px 0 6px;font-size:14px;font-weight:600}
+.panel input{height:52px;border-radius:4px;padding:0 15px;margin:0}
+.panel :focus-visible{outline:2px solid #906b36;outline-offset:3px}
+.secret{position:relative}
+.secret input{padding-right:75px}
+#toggle{position:absolute;right:6px;top:6px;padding:10px;color:#76542b;background:white}
+#toggle[hidden]{display:none}
+.submit{display:flex;align-items:center;justify-content:space-between;width:100%;height:54px;margin-top:28px;font-size:16px;border-radius:4px}
+.submit span{font-size:24px;color:#dfbf87}
+.submit:hover span{color:inherit}
+.panel summary{font-size:14px}
+.panel [role=alert]{background:#f8eae5;color:#862e1b;padding:12px;font-size:14px}
+@media(max-width:760px){
+ .split{grid-template-columns:1fr;grid-template-rows:clamp(155px,26svh,235px) 1fr}
+ .mark span{font-size:clamp(42px,14vw,75px)}
+ .access{align-items:start}
+ .panel{padding:32px 0;width:min(420px,88%)}
+ .panel form{margin-top:20px}
+ .panel h1{margin:8px 0}
+}

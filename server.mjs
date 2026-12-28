@@ -2,14 +2,15 @@ import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {render} from './views.mjs'
+import {render,loginPage} from './views.mjs'
 
 const hosted=process.env.RENDER==='true'||Boolean(process.env.RENDER_EXTERNAL_HOSTNAME)
 const password=process.env.DEMO_PASSWORD
 if(hosted&&(!process.env.RENDER_EXTERNAL_HOSTNAME||!password||password.length<20)){
  throw new Error('Render requires a hostname and DEMO_PASSWORD of at least 20 characters.')
 }
-const authorization=hosted?Buffer.from('Basic '+Buffer.from('shaba:'+password).toString('base64')):null
+const previews=new Map()
+const loginScript=readFileSync('login.js')
 const db=new DatabaseSync(process.env.SHABA_DB || 'shaba.sqlite')
 const run=(sql,...a)=>db.prepare(sql).run(...a)
 const get=(sql,...a)=>db.prepare(sql).get(...a)
@@ -150,37 +151,71 @@ export const server=createServer(async(req,res)=>{
    get('SELECT 1 FROM categories LIMIT 1')
    return res.end('ok')
   }
-  if(hosted){
-   check(host===process.env.RENDER_EXTERNAL_HOSTNAME)
-   const supplied=Buffer.from(req.headers.authorization||'')
-   if(supplied.length!==authorization.length||!timingSafeEqual(supplied,authorization)){
-    res.writeHead(401,{'WWW-Authenticate':'Basic realm="SHABA private preview"'})
-    return res.end('Preview credentials required.')
-   }
-  }else check(['localhost','127.0.0.1'].includes(host.split(':')[0])&&Number(host.split(':')[1])===server.address().port)
+  if(hosted)check(host===process.env.RENDER_EXTERNAL_HOSTNAME)
+  else check(['localhost','127.0.0.1'].includes(host.split(':')[0])&&Number(host.split(':')[1])===server.address().port)
   const url=new URL(req.url,'http://'+host),path=url.pathname
+  const preview=req.headers.cookie?.match(/(?:^|; )__Host-preview=([a-f0-9]{64})/)?.[1]
+  const cookieFlags='; Path=/; Secure; HttpOnly; SameSite=Strict'
+  if(req.method==='GET'||req.method==='HEAD'){
+   if(path==='/style.css'){res.setHeader('Content-Type','text/css');return res.end(css)}
+   if(path==='/login.js'){res.setHeader('Content-Type','text/javascript');return res.end(loginScript)}
+   if(hosted&&!(previews.get(preview)>Date.now())){
+    if(path==='/login'||path==='/')return res.end(loginPage())
+    res.writeHead(303,{Location:'/login'})
+    return res.end()
+   }
+  }else check(req.method==='POST')
+  if(hosted&&path!=='/preview'&&!(previews.get(preview)>Date.now())){
+   res.writeHead(401)
+   return res.end(loginPage('Your session expired. Please sign in again.'))
+  }
   const sid=req.headers.cookie?.match(/(?:^|; )shaba=([a-f0-9]{64})/)?.[1]||''
   const u=get('SELECT users.id,name,role FROM users JOIN sessions ON uid=users.id WHERE sessions.id=? AND expires>?',sid,Date.now())
   if(req.method==='POST'){
    check(req.headers.origin===(hosted?'https://':'http://')+host)
    const chunks=[]
    let size=0
-   for await(const chunk of req){size+=chunk.length;check(size<5500000,'Maximum upload is 5 MB.');chunks.push(chunk)}
+   for await(const chunk of req){size+=chunk.length;check(size<(path==='/preview'?4096:5500000),'Request too large.');chunks.push(chunk)}
    const f=await new Response(Buffer.concat(chunks),{headers:{'content-type':req.headers['content-type']}}).formData()
+   if(hosted&&path==='/preview'){
+    const supplied=Buffer.from(String(f.get('password')||''))
+    const expected=Buffer.from(password)
+    if(f.get('username')!=='shaba'||supplied.length!==expected.length||!timingSafeEqual(supplied,expected)){
+     res.writeHead(401)
+     return res.end(loginPage('Incorrect username or password. Please try again.'))
+    }
+    for(const [key,end] of previews)if(end<=Date.now())previews.delete(key)
+    previews.delete(preview)
+    const key=token()
+    previews.set(key,Date.now()+8*3600000)
+    res.setHeader('Set-Cookie','__Host-preview='+key+cookieFlags+'; Max-Age=28800')
+    res.writeHead(303,{Location:'/'})
+    return res.end()
+   }
+   if(hosted&&path==='/switch'){
+    act('/logout',f,u,sid)
+    res.setHeader('Set-Cookie','shaba='+cookieFlags+'; Max-Age=0')
+    res.writeHead(303,{Location:'/'})
+    return res.end()
+   }
    if(f.get('photo')?.size)f.bytes=Buffer.from(await f.get('photo').arrayBuffer())
    const result=act(path,f,u,sid)
    if(result.cookie!==undefined)res.setHeader('Set-Cookie','shaba='+result.cookie+'; HttpOnly; SameSite=Strict; Path=/'+(hosted?'; Secure':''))
+   if(hosted&&path==='/logout'){
+    previews.delete(preview)
+    res.setHeader('Set-Cookie',['shaba','__Host-preview'].map(k=>k+'='+cookieFlags+'; Max-Age=0'))
+   }
    res.writeHead(303,{Location:(result.url||'/')+(result.msg?'?msg='+encodeURIComponent(result.msg):'')})
    return res.end()
   }
-  if(path==='/style.css'){res.setHeader('Content-Type','text/css');return res.end(css)}
+  if(path==='/login'){res.writeHead(303,{Location:'/'});return res.end()}
   if(path.startsWith('/photo/')){
    const e=get('SELECT * FROM entries WHERE id=?',path.slice(7))
    check(e?.photo&&u&&(u.role==='Admin'||u.id===e.owner||u.id===e.judge))
    res.setHeader('Content-Type',e.mime);return res.end(e.photo)
   }
   if(!['/','/vote','/results','/enter'].includes(path)){res.writeHead(404);return res.end('Page unavailable')}
-  res.end(render(path,u,categories(),entries(),all("SELECT id,name FROM users WHERE role='Judge'"),url.searchParams.get('msg')))
+  res.end(render(path,u,categories(),entries(),all("SELECT id,name FROM users WHERE role='Judge'"),url.searchParams.get('msg'),hosted))
  }catch(err){
   const duplicate=err.message.includes('UNIQUE constraint')
   if(!duplicate&&!err.cause)console.error(err)

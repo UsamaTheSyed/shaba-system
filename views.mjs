@@ -11,7 +11,35 @@ const name=input('Full name','name')
 const title=e=>`<h3>${h(e.person)}</h3><p>${h(e.salon)}</p>`
 const work=e=>e.statement?`<blockquote>${h(e.statement)}</blockquote>${e.image?`<a href="/photo/${e.id}" target="_blank"><img alt="Portfolio" src="/photo/${e.id}"></a>`:''}`:''
 const tag=s=>`<small>${h(s)}</small>`
-export function render(path,u,cats,entries,judges,msg){
+export function loginPage(error=''){
+ const strands=Array.from({length:42},(_,i)=>
+  `<path d="M -50 ${780-i*7} C 210 ${820-i*15} 350 ${390+i*12} 680 ${385-i*6}"/>`).join('')
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>Sign in | SHABA</title><link rel="stylesheet" href="/style.css"><script defer src="/login.js"></script></head>
+ <body class="signin"><main class="split">
+ <div class="silk">
+ <svg aria-hidden="true" viewBox="0 0 600 800" preserveAspectRatio="none">
+ <defs><linearGradient id="foil"><stop stop-color="#8b673c"/><stop offset=".35" stop-color="#ffe4ae"/><stop offset=".65" stop-color="#836036"/><stop offset="1" stop-color="#efd097"/></linearGradient></defs>
+ <g stroke="url(#foil)" fill="none" stroke-width=".8">${strands}<g transform="rotate(180 300 400)">${strands}</g></g></svg>
+ <div class="mark"><span>SHABA</span>Scottish Hair &amp; Beauty Awards</div>
+ </div>
+ <div class="access"><div class="panel">
+ <small>2027 &nbsp; / &nbsp; Awards portal</small>
+ <h1>Sign in</h1><p>Enter your preview credentials to access the contestant, judge and admin dashboards.</p>
+ <form method="post" action="/preview">
+ ${error?`<p role="alert">${h(error)}</p>`:''}
+ <label for="username">Username</label>
+ <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="100">
+ <label for="password">Password</label>
+ <div class="secret"><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="512">
+ <button type="button" hidden id="toggle" aria-label="Show password">Show</button></div>
+ <button class="submit">Sign in <span aria-hidden="true">→</span></button>
+ </form>
+ <details><summary>Need help signing in?</summary><p>Ask the SHABA organiser for preview access. Your contestant or judge account is available after you enter the portal.</p></details>
+ </div></div></main></body></html>`
+}
+export function render(path,u,cats,entries,judges,msg,hosted=false){
  const cat=e=>cats.find(c=>c.id===e.category)
  const mine=entries.filter(e=>e.owner===u?.id)
  const open=cats.filter(c=>!c.stage)
@@ -65,6 +93,6 @@ export function render(path,u,cats,entries,judges,msg){
  }
  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} | SHABA</title><link rel="stylesheet" href="/style.css"><body>
  <aside>Private demo · Sample data only · No real charges</aside>
- <header><a class="brand" href="/">SHABA<span>Scottish Hair &amp; Beauty Awards</span></a><nav><a href="/">${u?u.role:'Portal'}</a><a href="/vote">Vote now</a><a href="/results">Results</a>${u?form('logout','Sign out'):''}</nav></header>
+ <header><a class="brand" href="/">SHABA<span>Scottish Hair &amp; Beauty Awards</span></a><nav><a href="/">${u?u.role:'Portal'}</a><a href="/vote">Vote now</a><a href="/results">Results</a>${hosted&&u?form('switch','Switch role'):''}${u||hosted?form('logout','Sign out'):''}</nav></header>
  <main>${msg?`<p role="status">${h(msg)}</p>`:''}<section><div>${tag('SHABA   /   2027')}<h1>${heading}</h1><p>${subtitle}</p>${cta}</div></section>${body}</main><footer>SHABA &nbsp; / &nbsp; Scottish Hair &amp; Beauty Awards</footer></body></html>`
 }

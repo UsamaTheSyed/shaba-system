@@ -12,26 +12,45 @@ test('Render preview gate, health check and HTTPS origin',async t=>{
  const {server}=await import('./server.mjs?preview')
  if(!server.listening)await once(server,'listening')
  t.after(()=>server.close())
- const auth='Basic '+Buffer.from('shaba:'+password).toString('base64')
- function probe(path,authorization='',origin=''){
+ const origin='https://'+host
+ function probe(path,cookie='',source='',body='id=3'){
   return new Promise((resolve,reject)=>{
-   const req=request({hostname:'127.0.0.1',port:server.address().port,path,method:origin?'POST':'GET',
-    headers:{host,authorization,origin,'content-type':'application/x-www-form-urlencoded'}},res=>{
-     res.resume()
+   const req=request({hostname:'127.0.0.1',port:server.address().port,path,method:source?'POST':'GET',
+    headers:{host,cookie,origin:source,'content-type':'application/x-www-form-urlencoded'}},res=>{
+     res.body=''
+     res.on('data',chunk=>res.body+=chunk)
      res.on('end',()=>resolve(res))
     })
    req.on('error',reject)
-   req.end(origin?'id=3':'')
+   req.end(source?body:'')
   })
  }
  assert.equal((await probe('/healthz')).statusCode,200)
- assert.equal((await probe('/')).statusCode,401)
- assert.equal((await probe('/demo','','https://'+host)).statusCode,401)
- assert.equal((await probe('/',auth)).statusCode,200)
- assert.equal((await probe('/demo',auth,'http://'+host)).statusCode,400)
- const login=await probe('/demo',auth,'https://'+host)
+ for(const path of ['/','/login']){
+  const page=await probe(path)
+  assert.equal(page.statusCode,200)
+  assert.match(page.body,/autocomplete="current-password"/)
+  assert.doesNotMatch(page.body,/Open Admin/)
+  assert.equal(page.headers['www-authenticate'],undefined)
+ }
+ assert.equal((await probe('/vote')).headers.location,'/login')
+ assert.equal((await probe('/demo','',origin)).statusCode,401)
+ assert.equal((await probe('/preview','',origin,'username=shaba&password=wrong')).statusCode,401)
+ const credentials='username=shaba&password='+password
+ assert.equal((await probe('/preview','','http://'+host,credentials)).statusCode,400)
+ const login=await probe('/preview','',origin,credentials)
  assert.equal(login.statusCode,303)
- assert.match(login.headers['set-cookie'][0],/; Secure/)
+ const cookie=login.headers['set-cookie'][0]
+ assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/)
+ const gate=cookie.split(';')[0]
+ assert.match((await probe('/',gate)).body,/Open Admin/)
+ const role=await probe('/demo',gate,origin)
+ const both=gate+'; '+role.headers['set-cookie'][0].split(';')[0]
+ assert.match((await probe('/',both)).body,/Awards management/)
+ await probe('/switch',both,origin)
+ assert.match((await probe('/',both)).body,/Open Admin/)
+ await probe('/logout',gate,origin)
+ assert.match((await probe('/',gate)).body,/current-password/)
 })
 
 test('SHABA lifecycle',async t=>{
